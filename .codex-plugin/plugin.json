@@ -1,0 +1,24 @@
+{
+  "name": "mobile-kt",
+  "version": "0.1.0",
+  "description": "Kotlin code style, mobile architecture (Android / KMM / CMP), project scaffolding and an in-depth Kotlin code reviewer.",
+  "author": {
+    "name": "Serhii Hryshyn"
+  },
+  "keywords": [
+    "kotlin",
+    "android",
+    "kmm",
+    "code-review"
+  ],
+  "skills": "./skills/",
+  "hooks": "./adapters/codex/hooks.json",
+  "interface": {
+    "displayName": "mobile-kt",
+    "shortDescription": "Kotlin style, mobile architecture and an in-depth Kotlin reviewer",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Skills"
+    ]
+  }
+}

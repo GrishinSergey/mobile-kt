@@ -1,0 +1,68 @@
+name: Kotlin review (Codex)
+
+on:
+  pull_request:
+    paths: ["**/*.kt", "**/*.kts"]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request to review
+        required: true
+      context:
+        description: "Task context: none | pr | issues | pr+issues | text"
+        default: none
+      context_text:
+        description: Task text for context "text"
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+
+env:
+  PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number }}
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: refs/pull/${{ env.PR_NUMBER }}/head
+
+      - id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "ref=$(gh pr view "$PR_NUMBER" --json baseRefName --jq .baseRefName)" >> "$GITHUB_OUTPUT"
+
+      - id: context
+        uses: GrishinSergey/mobile-kt/.github/actions/task-context@main
+        with:
+          mode: ${{ inputs.context || vars.MOBILE_KT_REVIEW_CONTEXT || 'none' }}
+          text: ${{ inputs.context_text || vars.MOBILE_KT_REVIEW_CONTEXT_TEXT || '' }}
+          pr-number: ${{ env.PR_NUMBER }}
+
+      - id: review
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          sandbox: read-only
+          prompt: |
+            Start a review as .agents/skills/kotlin-review/SKILL.md describes in section 0, then follow that skill.
+            This run is non-interactive: do not ask questions.
+            Review pull request #${{ env.PR_NUMBER }} against origin/${{ steps.base.outputs.ref }}. Do not change any files.
+            Context mode: ${{ steps.context.outputs.mode }}. Task sources file: ${{ steps.context.outputs.file || 'none' }}.
+            Output only the report.
+
+      - uses: actions/github-script@v7
+        env:
+          REPORT: ${{ steps.review.outputs.final-message }}
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: Number(process.env.PR_NUMBER),
+              body: process.env.REPORT,
+            })

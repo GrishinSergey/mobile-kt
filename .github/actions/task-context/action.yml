@@ -1,0 +1,62 @@
+name: mobile-kt task context sources
+description: Collects the raw task sources (pull request, linked issues, given text) for an automatic review task context.
+
+inputs:
+  mode:
+    description: "none | pr | issues | pr+issues | text"
+    default: none
+  text:
+    description: Task text for mode "text", e.g. a ticket body fetched by an earlier step
+    default: ""
+  pr-number:
+    description: Pull request number; defaults to the triggering pull request
+    default: ""
+  github-token:
+    description: Token for reading the pull request and issues
+    default: ${{ github.token }}
+
+outputs:
+  file:
+    description: Path of the collected sources, empty when there are none
+    value: ${{ steps.collect.outputs.file }}
+  mode:
+    description: The review context mode to pass to the reviewer (auto or none)
+    value: ${{ steps.collect.outputs.mode }}
+
+runs:
+  using: composite
+  steps:
+    - id: collect
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        MODE: ${{ inputs.mode }}
+        TEXT: ${{ inputs.text }}
+        PR: ${{ inputs.pr-number || github.event.pull_request.number }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$GITHUB_WORKSPACE/.mobile-kt/ci"
+        file="$GITHUB_WORKSPACE/.mobile-kt/ci/task-sources.md"
+        : > "$file"
+
+        if [[ "$MODE" == pr || "$MODE" == "pr+issues" ]] && [[ -n "$PR" ]]; then
+          gh pr view "$PR" --json number,title,body --template '## Pull request #{{.number}}: {{.title}}{{"\n\n"}}{{.body}}{{"\n\n"}}' >> "$file" || true
+        fi
+
+        if [[ "$MODE" == issues || "$MODE" == "pr+issues" ]] && [[ -n "$PR" ]]; then
+          for issue in $(gh pr view "$PR" --json closingIssuesReferences --jq '.closingIssuesReferences[].number'); do
+            gh issue view "$issue" --json number,title,body --template '## Issue #{{.number}}: {{.title}}{{"\n\n"}}{{.body}}{{"\n\n"}}' >> "$file" || true
+          done
+        fi
+
+        if [[ "$MODE" == text && -n "$TEXT" ]]; then
+          printf '## Task\n\n%s\n' "$TEXT" >> "$file"
+        fi
+
+        if [[ -s "$file" ]]; then
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "mode=auto" >> "$GITHUB_OUTPUT"
+        else
+          echo "file=" >> "$GITHUB_OUTPUT"
+          echo "mode=none" >> "$GITHUB_OUTPUT"
+        fi

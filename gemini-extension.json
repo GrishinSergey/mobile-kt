@@ -1,0 +1,6 @@
+{
+  "name": "mobile-kt",
+  "version": "0.1.0",
+  "description": "Kotlin code style, mobile architecture (Android / KMM / CMP), project scaffolding and an in-depth Kotlin code reviewer.",
+  "contextFileName": "GEMINI.md"
+}

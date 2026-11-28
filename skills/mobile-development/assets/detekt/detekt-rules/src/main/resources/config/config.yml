@@ -1,0 +1,25 @@
+kotlin-style:
+  active: true
+  BlockBodyFunction:
+    active: true
+  ExplicitPropertyType:
+    active: true
+    ignoreConstants: true
+  BackingPropertyExposure:
+    active: true
+  UnnamedArguments:
+    active: true
+    threshold: 3
+    allowSingleLiteral: true
+    strictInComposables: true
+  UnnamedCopyArguments:
+    active: true
+  ComposableModifierFirst:
+    active: true
+  ComposableParameterPerLine:
+    active: true
+    threshold: 3
+  ForbiddenCalls:
+    active: true
+  DurationOverNumbers:
+    active: true

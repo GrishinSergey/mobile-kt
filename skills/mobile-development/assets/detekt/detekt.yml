@@ -1,0 +1,65 @@
+config:
+  validation: true
+  warningsAsErrors: false
+
+complexity:
+  LongParameterList:
+    ignoreDefaultParameters: true
+    ignoreAnnotated: ['Composable']
+  TooManyFunctions:
+    ignorePrivate: true
+
+naming:
+  EnumNaming:
+    enumEntryPattern: '(?:[A-Z][a-z0-9]+)+|[A-Z]'
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+  TopLevelPropertyNaming:
+    propertyPattern: '[A-Za-z][A-Za-z0-9]*'
+
+style:
+  ClassOrdering:
+    active: true
+  DataClassShouldBeImmutable:
+    active: true
+  ExpressionBodySyntax:
+    active: false
+  MagicNumber:
+    ignoreAnnotated: ['Composable', 'Preview']
+  MaxLineLength:
+    maxLineLength: 110
+  ReturnCount:
+    max: 3
+    excludeGuardClauses: true
+  UnusedPrivateFunction:
+    ignoreAnnotated: ['Preview']
+
+ktlint:
+  ClassSignature:
+    active: false
+  EnumEntryNameCase:
+    active: false
+  FunctionExpressionBody:
+    active: false
+  FunctionSignature:
+    active: false
+  MaximumLineLength:
+    active: false
+  NoEmptyFirstLineInClassBody:
+    active: false
+
+Compose:
+  LambdaParameterEventTrailing:
+    active: false
+  ComposableParamOrder:
+    active: false
+
+kotlin-style:
+  ExplicitPropertyType:
+    ignoreConstants: true
+  UnnamedArguments:
+    threshold: 3
+    allowSingleLiteral: true
+    strictInComposables: true
+  ComposableParameterPerLine:
+    threshold: 3

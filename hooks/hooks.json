@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "mobile-kt-review-gate",
+            "command": "bash \"${extensionPath}${/}scripts${/}review-gate.sh\" --format gemini",
+            "timeout": 30000
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "description": "mobile-kt: always-on context at session start, review gate when a turn ends",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/session-context.sh\" --format claude"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/review-gate.sh\" --format claude",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

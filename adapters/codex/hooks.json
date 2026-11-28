@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${PLUGIN_ROOT}/scripts/review-gate.sh\" --format codex",
+            "timeout": 30,
+            "statusMessage": "mobile-kt: checking whether a review is due"
+          }
+        ]
+      }
+    ]
+  }
+}

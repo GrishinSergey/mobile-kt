@@ -1,0 +1,11 @@
+{
+  "name": "mobile-kt",
+  "owner": { "name": "Serhii Hryshyn" },
+  "plugins": [
+    {
+      "name": "mobile-kt",
+      "source": "./",
+      "description": "Kotlin code style, mobile architecture, scaffolding and an in-depth Kotlin code reviewer."
+    }
+  ]
+}
