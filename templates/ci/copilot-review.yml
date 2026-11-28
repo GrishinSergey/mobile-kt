@@ -1,0 +1,167 @@
+name: Kotlin review (Copilot CLI)
+
+# Repository variables (Settings → Secrets and variables → Actions → Variables), all optional:
+#   MOBILE_KT_REVIEW_TRIGGER       always (default) | label | manual
+#   MOBILE_KT_REVIEW_LABEL         label that starts a review in "label" mode (default: ai-review)
+#   MOBILE_KT_REVIEW_DRAFTS        true to review draft pull requests (default: false)
+#   MOBILE_KT_REVIEW_MODEL         Copilot model ID, as listed by /model in Copilot CLI (default: auto)
+#   MOBILE_KT_REVIEW_EFFORT        none | minimal | low | medium | high | xhigh | max (default: high; ignored for auto)
+#   MOBILE_KT_REVIEW_CONTEXT       none (default) | pr | issues | pr+issues | text
+#   MOBILE_KT_REVIEW_CONTEXT_TEXT  task text for context "text"
+#   MOBILE_KT_REVIEW_COMMENT       update (default, one comment per pull request) | new (a comment per run)
+#   MOBILE_KT_REF                  branch or tag of mobile-kt to use (default: main)
+# Secret:
+#   COPILOT_GITHUB_TOKEN           fine-grained PAT with the "Copilot Requests" permission; without it the workflow
+#                                  uses GITHUB_TOKEN, which works when the organization allows Copilot CLI in Actions
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    paths: ["**/*.kt", "**/*.kts"]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request to review
+        required: true
+      model:
+        description: Copilot model ID (empty = repository variable or auto)
+        default: ""
+      effort:
+        description: Reasoning effort (empty = repository variable or high)
+        default: ""
+      context:
+        description: "Task context: none | pr | issues | pr+issues | text (empty = repository variable)"
+        default: ""
+      context_text:
+        description: Task text for context "text"
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+
+concurrency:
+  group: mobile-kt-review-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: true
+
+env:
+  PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number }}
+  TRIGGER: ${{ vars.MOBILE_KT_REVIEW_TRIGGER || 'always' }}
+  LABEL: ${{ vars.MOBILE_KT_REVIEW_LABEL || 'ai-review' }}
+
+jobs:
+  review:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        (vars.MOBILE_KT_REVIEW_DRAFTS == 'true' || !github.event.pull_request.draft) &&
+        (
+          (
+            (vars.MOBILE_KT_REVIEW_TRIGGER || 'always') == 'always' &&
+            github.event.action != 'labeled'
+          ) ||
+          (
+            vars.MOBILE_KT_REVIEW_TRIGGER == 'label' &&
+            (
+              (github.event.action == 'labeled' && github.event.label.name == (vars.MOBILE_KT_REVIEW_LABEL || 'ai-review')) ||
+              (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, vars.MOBILE_KT_REVIEW_LABEL || 'ai-review'))
+            )
+          )
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: refs/pull/${{ env.PR_NUMBER }}/head
+
+      - id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="$(gh pr view "$PR_NUMBER" --json baseRefName --jq .baseRefName)"
+          git fetch --no-tags origin "$base"
+          echo ".mobile-kt/" >> .git/info/exclude
+          echo "ref=$base" >> "$GITHUB_OUTPUT"
+
+      - id: context
+        uses: GrishinSergey/mobile-kt/.github/actions/task-context@main
+        with:
+          mode: ${{ inputs.context || vars.MOBILE_KT_REVIEW_CONTEXT || 'none' }}
+          text: ${{ inputs.context_text || vars.MOBILE_KT_REVIEW_CONTEXT_TEXT || '' }}
+          pr-number: ${{ env.PR_NUMBER }}
+
+      - uses: actions/checkout@v4
+        with:
+          repository: GrishinSergey/mobile-kt
+          ref: ${{ vars.MOBILE_KT_REF || 'main' }}
+          path: .mobile-kt/kit
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm install -g @github/copilot
+
+      - id: review
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN || github.token }}
+          MOBILE_KT_REVIEW: "off"
+          MODEL: ${{ inputs.model || vars.MOBILE_KT_REVIEW_MODEL || 'auto' }}
+          EFFORT: ${{ inputs.effort || vars.MOBILE_KT_REVIEW_EFFORT || 'high' }}
+          BASE: ${{ steps.base.outputs.ref }}
+          CONTEXT_MODE: ${{ steps.context.outputs.mode }}
+          CONTEXT_FILE: ${{ steps.context.outputs.file }}
+        run: |
+          prompt="Load the kotlin-review skill and start the review as its section 0 describes, with the code-reviewer agent.
+          This run is non-interactive: do not ask questions.
+          Review pull request #${PR_NUMBER}: the changes of HEAD against origin/${BASE}. Do not change any files.
+          Context mode: ${CONTEXT_MODE}. Task sources file: ${CONTEXT_FILE:-none}.
+          Output only the report."
+
+          options=(--plugin-dir .mobile-kt/kit --model "$MODEL")
+          if [[ "$MODEL" != auto ]]; then
+            options+=(--reasoning-effort "$EFFORT")
+          fi
+
+          copilot -p "$prompt" "${options[@]}" \
+            --allow-tool 'shell(git:*)' \
+            --deny-tool 'write' \
+            --no-ask-user \
+            --silent > "$RUNNER_TEMP/mobile-kt-review.md"
+
+          {
+            echo "<!-- mobile-kt-review -->"
+            effort_label="$EFFORT"
+            [[ "$MODEL" == auto ]] && effort_label="auto"
+            echo "**mobile-kt review** · model \`${MODEL}\` · effort \`${effort_label}\` · context \`${CONTEXT_MODE}\`"
+            echo
+            cat "$RUNNER_TEMP/mobile-kt-review.md"
+          } > "$RUNNER_TEMP/mobile-kt-comment.md"
+
+          cat "$RUNNER_TEMP/mobile-kt-comment.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/github-script@v7
+        env:
+          COMMENT_MODE: ${{ vars.MOBILE_KT_REVIEW_COMMENT || 'update' }}
+        with:
+          script: |
+            const fs = require('fs')
+            const body = fs.readFileSync(`${process.env.RUNNER_TEMP}/mobile-kt-comment.md`, 'utf8')
+            const issue_number = Number(process.env.PR_NUMBER)
+            const marker = '<!-- mobile-kt-review -->'
+
+            if (process.env.COMMENT_MODE === 'update') {
+              const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number })
+              const previous = comments.find(comment => comment.body?.startsWith(marker))
+
+              if (previous) {
+                await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body })
+                return
+              }
+            }
+
+            await github.rest.issues.createComment({ ...context.repo, issue_number, body })

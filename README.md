@@ -78,6 +78,7 @@ cd your-project
 python3 ../mobile-kt/scripts/install.py <tool> --local
 python3 ../mobile-kt/scripts/install.py <tool> --shared
 python3 ../mobile-kt/scripts/install.py all --shared
+python3 ../mobile-kt/scripts/install.py copilot --shared --ci   # plus the pull request review workflow
 ```
 
 `<tool>`: `claude`, `codex`, `copilot`, `gemini`, `antigravity`. Re-running it updates the files it wrote and never
@@ -155,6 +156,26 @@ This is what the cloud agent and code review use; the cloud agent reads agents a
 - Copilot code review on pull requests cannot run a custom agent; it uses the instructions and skills. Turn on
   "Use custom instructions when reviewing pull requests" in the repository settings.
 
+**CI with a custom pipeline**: `install.py copilot --shared --ci` adds `.github/workflows/mobile-kt-copilot-review.yml`
+(from `templates/ci/copilot-review.yml`). It runs Copilot CLI on the runner with this kit loaded through `--plugin-dir`
+and posts the report on the pull request — one comment, updated on every push. Everything is set with repository
+variables; a manual run (`workflow_dispatch`) overrides model, effort and context for one pull request.
+
+| Variable / secret                | Default     | Meaning                                                         |
+|----------------------------------|-------------|-----------------------------------------------------------------|
+| `MOBILE_KT_REVIEW_TRIGGER`       | `always`    | `always`, `label` (only with the label), `manual` (only by hand) |
+| `MOBILE_KT_REVIEW_LABEL`         | `ai-review` | label for `label` mode                                          |
+| `MOBILE_KT_REVIEW_DRAFTS`        | `false`     | review draft pull requests                                      |
+| `MOBILE_KT_REVIEW_MODEL`         | `auto`      | Copilot model ID, as `/model` lists it in Copilot CLI            |
+| `MOBILE_KT_REVIEW_EFFORT`        | `high`      | reasoning effort; not used with `auto`                          |
+| `MOBILE_KT_REVIEW_CONTEXT`       | `none`      | task context: `none`, `pr`, `issues`, `pr+issues`, `text`       |
+| `MOBILE_KT_REVIEW_CONTEXT_TEXT`  |             | task text for `text`                                            |
+| `MOBILE_KT_REVIEW_COMMENT`       | `update`    | `update` one comment, or `new` comment per run                  |
+| `MOBILE_KT_REF`                  | `main`      | mobile-kt branch or tag to use                                  |
+| secret `COPILOT_GITHUB_TOKEN`    | `GITHUB_TOKEN` | fine-grained PAT with "Copilot Requests"; without it the organization must allow Copilot CLI with `GITHUB_TOKEN` |
+
+Copilot requests are billed to the seat of the token's owner.
+
 ## Gemini CLI
 
 Extension manifest: `gemini-extension.json` with `GEMINI.md` (always-on rules), `skills/`, `agents/code-reviewer.md`
@@ -219,6 +240,6 @@ templates/ci/                pull request review workflows
 |--------------|-----------------------------------------------------------------------------------------------|
 | Claude Code  | `claude plugin validate`; end-to-end run: SessionStart context, Stop gate, `code-reviewer` agent on Sonnet started from the skill |
 | Codex        | written from the Codex docs, not run yet                                                      |
-| Copilot      | written from the GitHub / VS Code docs, not run yet                                           |
+| Copilot      | review command of the CI workflow run locally with Copilot CLI 1.0.100; workflow itself not run on GitHub yet |
 | Gemini CLI   | written from the gemini-cli docs, not run yet                                                 |
 | Antigravity  | written from the Antigravity docs, not run yet                                                |

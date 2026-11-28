@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Connect mobile-kt to a project for one AI tool or for all of them.
 
-  python3 scripts/install.py <tool> [--local | --shared] [--project DIR] [--repo OWNER/NAME]
+  python3 scripts/install.py <tool> [--local | --shared [--ci]] [--project DIR] [--repo OWNER/NAME]
 
   tool      claude | codex | copilot | gemini | antigravity | all
   --local   only for you: nothing that git tracks is touched (default)
   --shared  for the whole team and CI: writes files meant to be committed
+  --ci      with --shared: also adds .github/workflows/mobile-kt-<tool>-review.yml (claude, codex, copilot, gemini)
 """
 
 import argparse
@@ -30,6 +31,7 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--local", action="store_true")
     mode.add_argument("--shared", action="store_true")
+    parser.add_argument("--ci", action="store_true")
     parser.add_argument("--project", default=".")
     parser.add_argument("--repo", default=None, help="GitHub OWNER/NAME of the mobile-kt repository")
     args = parser.parse_args()
@@ -42,6 +44,9 @@ def main() -> None:
     for tool in tools:
         print(f"\n== {tool} ({'shared' if shared else 'local'})")
         INSTALLERS[tool](project=project, shared=shared, repo=repo)
+
+        if args.ci:
+            install_ci(project=project, tool=tool, shared=shared, repo=repo)
 
     print("\nDone. Review the changes before committing." if shared else "\nDone.")
 
@@ -143,6 +148,18 @@ def install_antigravity(project: Path, shared: bool, repo: str) -> None:
     copy_file(KIT / "agents/code-reviewer.md", project / ".agents/agents/code-reviewer.md")
     copy_file(KIT / "rules/AGENTS.md", project / ".agents/rules/mobile-kt.md")
     print("  .agents/skills/, .agents/agents/, .agents/rules/mobile-kt.md, .agents/hooks.json")
+
+
+def install_ci(project: Path, tool: str, shared: bool, repo: str) -> None:
+    template = KIT / "templates" / "ci" / f"{tool}-review.yml"
+
+    if not shared or not template.exists():
+        print(f"  --ci skipped: {'needs --shared' if not shared else 'no CI template for ' + tool}")
+        return
+
+    workflow = project / ".github" / "workflows" / f"mobile-kt-{tool}-review.yml"
+    write_text(workflow, template.read_text().replace("GrishinSergey/mobile-kt", repo))
+    print(f"  {relative(workflow, project)}")
 
 
 def install_gate(project: Path, shared: bool) -> str:
